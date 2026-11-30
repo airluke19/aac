@@ -139,6 +139,7 @@ The documentation site itself is in [`docs/`](docs/) (Astro + Starlight): enable
 - **Images:** GitHub Actions builds all three on every push (`:staging` from `staging`, `:latest` from `main`, plus `sha-<commit>`), scans them with Trivy and publishes them on GHCR (public, no login needed). They are rebuilt and rescanned every Monday.
 - **Branches:** development on `staging`, `main` only receives tested changes.
 - **Frontend development without nginx:** `PUBLIC_DIR=../frontend/public node server.js` from `backend/`.
+- **Tests:** `cd backend && npm ci && npm test` covers the plan engine (heart-rate zones, recovery signals, lighter sessions, weekly progression, session days, load). CI runs them inside the backend image and publishes nothing if they fail.
 
 ### Security
 

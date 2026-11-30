@@ -5021,6 +5021,8 @@ module.exports = {
   normalizzaAttivita,
   valutaStato,
   pianificaAllenamenti,
+  // motore del piano (test in backend/test)
+  addDays, apriDbUtente, segnaliRecupero, riduci, sceltaSedute, valutaCarico,
   db,
   CONFIG,
   account,

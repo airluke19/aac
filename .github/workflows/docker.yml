@@ -127,6 +127,11 @@ jobs:
           cache-from: type=gha,scope=${{ matrix.service }}
           cache-to: type=gha,mode=max,scope=${{ matrix.service }}
 
+      # Test del motore del piano dentro l'immagine appena costruita: se falliscono, non si pubblica.
+      - name: Test del backend
+        if: matrix.service == 'backend'
+        run: docker run --rm --network none -v "$PWD/backend/test:/app/test:ro" aac-backend:scan node --test 'test/*.test.js'
+
       # 2. Scansione dell'immagine: report completo nella tab Security.
       - name: Trivy image (report)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
