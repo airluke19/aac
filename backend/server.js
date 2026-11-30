@@ -4621,14 +4621,14 @@ function markdownRiepilogo(mese = null) {
   R.push('');
 
   R.push(L(n === 1 ? '## L’allenamento' : `## I ${n} allenamenti`, n === 1 ? '## The workout' : `## The ${n} workouts`));
-  R.push(L('| Data | Sessione del piano | Km | Tempo | Passo | FC media | FC max | Zona | Cadenza | Deriva | Carico | Sforzo |',
-    '| Date | Planned session | Km | Time | Pace | Avg HR | Max HR | Zone | Cadence | Decoupling | Load | Effort |'));
-  R.push('|---|---|---|---|---|---|---|---|---|---|---|---|');
+  R.push(L('| Data | Sessione del piano | Km | Tempo | Passo medio (con camminata) | Passo di corsa | FC media | FC max | Zona | Cadenza | Deriva | Carico | Sforzo |',
+    '| Date | Planned session | Km | Time | Average pace (incl. walking) | Running pace | Avg HR | Max HR | Zone | Cadence | Decoupling | Load | Effort |'));
+  R.push('|---|---|---|---|---|---|---|---|---|---|---|---|---|');
   const intero = (x) => v(x == null ? null : Math.round(x));
   corse.forEach((c) => {
     const s = p && p.calendario.find((x) => x.data === c.data);
     const prevista = s ? `${s.titolo.replace(/^(Sett\.|Wk) \d+ · /, '')} ${s.durata_min}′${s.adattata ? L(' (alleggerita)', ' (lightened)') : ''}` : L('fuori piano', 'unplanned');
-    R.push(`| ${c.data} | ${prevista} | ${v(c.distanza)} | ${durata(c.tempo)} | ${passo(c.passo_medio)} | ${intero(c.fc_media)} | ${intero(c.fc_max)} | ${v(c.zona)} | ${intero(c.cadenza)} | ${v(c.decoupling, '%')} | ${intero(c.carico)} | ${v(c.rpe, '/10')} |`);
+    R.push(`| ${c.data} | ${prevista} | ${v(round(c.distanza, 2))} | ${durata(c.tempo)} | ${passo(c.passo_medio)} | ${passo(c.passo_corsa)} | ${intero(c.fc_media)} | ${intero(c.fc_max)} | ${v(c.zona)} | ${intero(c.cadenza)} | ${v(c.decoupling, '%')} | ${intero(c.carico)} | ${v(c.rpe, '/10')} |`);
   });
   R.push('');
 

@@ -1523,8 +1523,8 @@
     let righe = '';
     for (const k of Array.from(new Set(lista.map((x) => x.data.slice(0, 7))))) {
       const cm = lista.filter((y) => y.data.startsWith(k));
-      righe += '<div class="rl-mese"><b>' + esc(nomeMese(k)) + '</b><span>' + cm.length + T(cm.length === 1 ? ' corsa' : ' corse', cm.length === 1 ? ' run' : ' runs') +
-        ' · ' + fmt1(cm.reduce((t, y) => t + (y.distanza || 0), 0)) + ' km</span>' + copiaPeriodo(k, corse.filter((y) => y.data.startsWith(k)).length, T('Copia mese per AI', 'Copy month for AI')) + '</div>' +
+      righe += '<div class="rl-mese"><div><b>' + esc(nomeMese(k)) + '</b><span>' + cm.length + T(cm.length === 1 ? ' corsa' : ' corse', cm.length === 1 ? ' run' : ' runs') +
+        ' · ' + fmt1(cm.reduce((t, y) => t + (y.distanza || 0), 0)) + ' km</span></div>' + copiaPeriodo(k, corse.filter((y) => y.data.startsWith(k)).length, T('Copia per AI', 'Copy for AI')) + '</div>' +
         '<div class="rl-grp">' + cm.map(riga).join('') + '</div>';
     }
 
