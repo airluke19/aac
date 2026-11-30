@@ -4047,10 +4047,10 @@
     vo2max: { cat: 'cuore', nome: () => 'VO2max', u: 'ml/kg/min', tipo: 'line', fmt: (v) => fmt1(v), meglio: 'alto',
       cosa: () => T('La stima dell’orologio della tua capacità aerobica massima: si aggiorna dopo camminate e corse all’aperto.', 'Your watch’s estimate of your maximal aerobic capacity: it updates after outdoor walks and runs.'),
       coach: () => T('Solo informativo: il coach non lo usa per adattare il piano.', 'Informational only: the coach does not use it to adapt the plan.') },
-    peso: { cat: 'corpo', nome: () => T('Peso', 'Weight'), u: 'kg', tipo: 'line', fmt: (v) => fmt1(v), meglio: null,
+    peso: { cat: 'corpo', nome: () => T('Peso', 'Weight'), u: 'kg', tipo: 'line', fmt: (v) => fmt1(v), meglio: null, trend: true,
       cosa: () => T('Il peso registrato nella tua app di salute o sulla bilancia collegata a Intervals.icu.', 'Weight recorded in your health app or a scale linked to Intervals.icu.'),
       coach: () => T('Solo informativo: il coach non lo usa per adattare il piano.', 'Informational only: the coach does not use it to adapt the plan.') },
-    grasso: { cat: 'corpo', nome: () => T('Massa grassa', 'Body fat'), u: '%', tipo: 'line', fmt: (v) => fmt1(v), meglio: null,
+    grasso: { cat: 'corpo', nome: () => T('Massa grassa', 'Body fat'), u: '%', tipo: 'line', fmt: (v) => fmt1(v), meglio: null, trend: true,
       cosa: () => T('La percentuale di massa grassa misurata da una bilancia smart o inserita nella tua app di salute.', 'Body-fat percentage measured by a smart scale or entered in your health app.'),
       coach: () => T('Solo informativo: il coach non lo usa per adattare il piano.', 'Informational only: the coach does not use it to adapt the plan.') },
     sonno_score: { cat: 'sonno', nome: () => T('Qualità del sonno', 'Sleep score'), u: '/100', tipo: 'line', fmt: (v) => fmt0(v), meglio: 'alto',
@@ -4137,10 +4137,12 @@
     peso: [
       ['Da dove arriva', 'Dalla bilancia collegata a Intervals.icu o dall’app di salute; se inserisci il peso nel profilo, vale il dato più recente.', 'Where it comes from', 'From a scale linked to Intervals.icu or your health app; if you enter your weight in the profile, the most recent value wins.'],
       ['Come leggerlo', 'Varia di 1–2 kg da un giorno all’altro per acqua e cibo: conta la media di qualche settimana. Pesati sempre nello stesso momento, per esempio al mattino.', 'How to read it', 'It varies by 1–2 kg from day to day because of water and food: the average over a few weeks is what counts. Weigh yourself at the same time, for example in the morning.'],
+      ['La linea di tendenza', 'È la media delle misure degli ultimi 7 giorni: compare quando ce ne sono almeno due.', 'The trend line', 'It’s the average of the readings from the last 7 days: it appears when there are at least two.'],
       ['Consiglio', 'Con il peso e l’altezza AAC calcola il BMI in Salute. Il peso lo decide soprattutto l’alimentazione: la corsa aiuta, ma non fa miracoli.', 'Tip', 'With weight and height AAC computes your BMI in Health. Weight is mostly decided by diet: running helps, but it doesn’t work miracles.'],
     ],
     grasso: [
       ['Come si misura', 'Le bilance smart usano l’impedenza: una piccola corrente attraversa il corpo. Il valore cambia con l’idratazione, quindi conta la tendenza.', 'How it’s measured', 'Smart scales use impedance: a small current passes through your body. The value changes with hydration, so the trend is what counts.'],
+      ['La linea di tendenza', 'È la media delle misure degli ultimi 7 giorni: compare quando ce ne sono almeno due.', 'The trend line', 'It’s the average of the readings from the last 7 days: it appears when there are at least two.'],
       ['Valori di riferimento', 'Indicativamente 10–20% negli uomini e 18–28% nelle donne per chi è sportivo.', 'Reference values', 'Roughly 10–20% for men and 18–28% for women among active people.'],
     ],
     pressione_max: [
@@ -4179,6 +4181,8 @@
     const prec = st.giorni.filter((g) => g.data >= precInizio && g.data < inizio && g[key] != null).map((g) => g[key]);
     const medPrec = prec.length ? prec.reduce((a, b) => a + b, 0) / prec.length : null;
     const ultimo = [...st.giorni].reverse().find((g) => g[key] != null);
+    const tendenza = M.trend ? media7(giorniRange, perData, key) : null;
+    const conTendenza = !!tendenza && tendenza.some((v) => v != null);
 
     const chips = '<div class="m-chips">' + (disponibili.length ? disponibili : [key]).map((k) => '<button type="button" class="m-chip cat-' + METRICHE[k].cat + (k === key ? ' on' : '') + '" data-metrica="' + k + '">' + esc(METRICHE[k].nome()) + '</button>').join('') + '</div>';
     const seg = '<div class="seg-ctl" role="tablist">' + RANGE().map(([n, l]) => '<button type="button" role="tab" aria-selected="' + (n === saluteGiorni) + '" class="' + (n === saluteGiorni ? 'on' : '') + '" data-range="' + n + '">' + l + '</button>').join('') + '</div>';
@@ -4192,6 +4196,7 @@
         '<div class="dd-big"><span>' + T('Media', 'Average') + '</span><b>' + (med != null ? M.fmt(med) + unita : '–') + '</b><small>' + esc(fmtData(inizio)) + ' – ' + esc(fmtData(fine)) + '</small></div>' +
         (presenti.length ? '<div class="chart-box dd-hchart"><canvas id="dd-salute"></canvas></div>' : '<div class="chart-empty dd-hchart">' + T('Nessun dato in questo periodo', 'No data in this period') + '</div>') +
         (M.base ? '<div class="legend-inline"><span><i style="background:var(--cat)"></i>' + esc(M.nome()) + '</span><span><i style="background:var(--muted)"></i>' + T('tua media (4 sett.)', 'your average (4 wk)') + '</span><span><i style="background:var(--warn)"></i>' + T('soglia del coach', 'coach threshold') + '</span></div>' : '') +
+        (conTendenza ? '<div class="legend-inline"><span><i style="background:var(--muted)"></i>' + T('misure', 'readings') + '</span><span><i style="background:var(--cat)"></i>' + T('tendenza (media 7 giorni)', 'trend (7-day average)') + '</span></div>' : '') +
       '</section>' +
       '<section class="card dd-grid">' +
         stat(T('Ultimo valore', 'Latest'), ultimo ? M.fmt(ultimo[key]) + unita : '–', ultimo ? fmtData(ultimo.data) : '') +
@@ -4206,12 +4211,22 @@
     mostraSheet(T('Salute e recupero', 'Health and recovery'), html);
     const chipOn = document.querySelector('.m-chip.on');
     if (chipOn) chipOn.scrollIntoView({ inline: 'center', block: 'nearest' });
-    if (presenti.length && typeof Chart !== 'undefined') disegnaSalute(giorniRange, valori, perData, key, M);
+    if (presenti.length && typeof Chart !== 'undefined') disegnaSalute(giorniRange, valori, perData, key, M, conTendenza ? tendenza : null);
+  }
+
+  // Media dei valori degli ultimi 7 giorni, calcolata sullo storico intero (anche prima del periodo mostrato).
+  // Con una sola misura nella finestra non c'è tendenza.
+  function media7(giorni, perData, key) {
+    return giorni.map((d) => {
+      const v = [];
+      for (let i = 0; i < 7; i++) { const g = perData.get(addGiorni(d, -i)); if (g && g[key] != null) v.push(g[key]); }
+      return v.length >= 2 ? v.reduce((a, b) => a + b, 0) / v.length : null;
+    });
   }
 
   function addGiorni(iso, n) { const d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
 
-  function disegnaSalute(giorni, valori, perData, key, M) {
+  function disegnaSalute(giorni, valori, perData, key, M, tendenza) {
     const el = document.getElementById('dd-salute'); if (!el) return;
     const accent = cssVar('--c-' + M.cat), muted = cssVar('--muted'), warn = cssVar('--warn');
     const conv = M.conv || ((v) => v);
@@ -4224,6 +4239,11 @@
       datasets.push({ type: 'line', data: y, borderColor: accent, backgroundColor: accent, borderWidth: 2, tension: 0.15, spanGaps: true,
         pointRadius: giorni.length > 90 ? 0 : y.map((v, i) => (v == null ? 0 : segn[i] ? 4.5 : 3)), pointBackgroundColor: y.map((_, i) => (segn[i] ? warn : accent)), pointBorderColor: cssVar('--surface'), pointBorderWidth: 1.5, pointHoverRadius: 5 });
     }
+    if (tendenza) {
+      // le misure restano punti, la linea in evidenza è la tendenza
+      Object.assign(datasets[0], { showLine: false, pointRadius: y.map((v) => (v == null ? 0 : giorni.length > 90 ? 1.5 : 3)), pointBackgroundColor: alpha(muted, 0.8) });
+      datasets.push({ type: 'line', data: tendenza, borderColor: accent, backgroundColor: accent, borderWidth: 2.5, tension: 0.3, spanGaps: true, pointRadius: 0, pointHoverRadius: 4 });
+    }
     if (M.base) {
       const b = giorni.map((d) => { const g = perData.get(d); return g ? g[M.base] : null; });
       datasets.push({ type: 'line', data: b, borderColor: alpha(muted, 0.9), borderWidth: 1.5, borderDash: [4, 4], pointRadius: 0, spanGaps: true, tension: 0.3 });
@@ -4232,7 +4252,7 @@
     }
     const o = opzioniBase((c) => {
       if (c.parsed.y == null) return null;
-      const nomi = [M.nome(), T('tua media', 'your average'), T('soglia', 'threshold')];
+      const nomi = tendenza ? [M.nome(), T('media 7 giorni', '7-day average')] : [M.nome(), T('tua media', 'your average'), T('soglia', 'threshold')];
       const v = key === 'sonno_sec' ? fmtOre(c.parsed.y * 3600) : M.fmt(c.parsed.y) + (M.u ? ' ' + M.u : '');
       return ' ' + (c.datasetIndex ? nomi[c.datasetIndex] + ': ' : '') + v;
     }, (it) => fmtDataLunga(giorni[it[0].dataIndex]));
