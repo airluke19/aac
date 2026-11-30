@@ -610,6 +610,7 @@
     const bmi = '<div class="in-zones">' + [['&lt; 18,5', T('sottopeso', 'underweight')], ['18,5–24,9', T('normopeso', 'healthy')], ['25–29,9', T('sovrappeso', 'overweight')], ['≥ 30', T('obesità', 'obesity')]].map((z) => '<div><b>' + z[0] + '</b><small>' + z[1] + '</small></div>').join('') + '</div>' +
       kv(T('Formula', 'Formula'), T('peso (kg) ÷ altezza (m)²', 'weight (kg) ÷ height (m)²')) +
       kv(T('Peso', 'Weight'), T('il dato più recente tra bilancia (via Intervals.icu) e profilo', 'the most recent of scale (via Intervals.icu) and profile')) +
+      kv(T('Tendenza', 'Trend'), T('nei grafici di peso e massa grassa la linea è la media degli ultimi 7 giorni (servono almeno due misure); il piano non cambia', 'in the weight and body-fat charts the line is the 7-day average (at least two readings needed); the plan does not change')) +
       '<p class="in-p">' + T('Categorie OMS per adulti. Il BMI non distingue muscoli e grasso: chi corre molto può avere un BMI alto senza eccesso di grasso. È un’indicazione, non una diagnosi.',
         'WHO adult categories. BMI does not tell muscle from fat: active runners can have a high BMI without excess fat. It is a guide, not a diagnosis.') + '</p>';
 
