@@ -798,7 +798,10 @@ body.sheet-open { overflow: hidden; }
 /* Allenamenti: elenco in stile app, un gruppo arrotondato per mese, righe con linea sottile */
 .elenco .list-head h2 { margin: 0; font-size: 1.35rem; font-weight: 800; letter-spacing: -0.02em; }
 .rl { display: flex; flex-direction: column; }
-.rl-mese { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 18px 4px 8px; }
+.rl-mese { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 18px 4px 8px; }
+.rl-mese .btn-mini { margin-left: auto; }
+.rl-tutto { display: flex; justify-content: flex-end; margin-bottom: 8px; }
+.dd-copia { display: flex; margin: 10px auto 0; justify-content: center; }
 .rl-mese:first-child { padding-top: 4px; }
 .rl-mese b { font-size: .95rem; font-weight: 700; text-transform: capitalize; }
 .rl-mese span { font-size: .78rem; color: var(--muted); font-variant-numeric: tabular-nums; }

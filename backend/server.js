@@ -4288,49 +4288,19 @@ const NOMI_TIPO_SEDUTA = {
 const MESI_IT = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];
 const MESI_EN = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
-function markdownSessione(data, perParere = false) {
-  const oggiStr = oggi();
-  const p = costruisciProgramma(oggiStr);
-  const st = costruisciStorico(oggiStr);
-  const seduta = p ? p.calendario.find((x) => x.data === data) : null;
-  const corse = st.corse.filter((c) => c.data === data);
-  const grezze = new Map(
-    db.prepare("SELECT id, ctl, atl FROM attivita WHERE data = ? AND origine = 'intervals'").all(data).map((r) => [r.id, r])
-  );
-  const altre = st.altre.filter((a) => a.data === data);
-  if (!seduta && !corse.length && !altre.length) return null;
-
-  const benessere = new Map(
-    db.prepare('SELECT * FROM benessere WHERE data >= ? AND data <= ?').all(addDays(data, -35), data).map((r) => [r.data, r])
-  );
-  const w = benessere.get(data);
-  const v = (x, suff = '') => (x == null || x === '' ? 'n/a' : `${x}${suff}`);
-  const durata = (sec) => {
-    if (sec == null) return 'n/a';
-    const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), x = Math.round(sec % 60);
-    return h ? `${h}h ${pad(m)}′ ${pad(x)}″` : `${m}′ ${pad(x)}″`;
-  };
-  const passo = (sec) => (sec == null ? 'n/a' : `${fmtPasso(sec)} /km`);
-  const dataLunga = `${giornoSettimana(data)} ${Number(data.slice(8))}/${data.slice(5, 7)}/${data.slice(0, 4)}`;
-  const stato = seduta
-    ? seduta.fatta
-      ? seduta.manuale ? L('fatta (segnata a mano)', 'done (marked manually)') : L('fatta', 'done')
-      : seduta.passata ? L('non fatta', 'missed') : L('in programma', 'planned')
-    : L('fuori piano', 'outside the plan');
+// Intestazione comune delle esportazioni per AI: atleta, corpo, zone, obiettivo e stato del piano
+function sezioneAtleta(R, p, data) {
   const zoneTxt = [`< Z1 ${sottoZone().nome} < ${sottoZone().a + 1}`]
     .concat(limitiZone().map((z) => `${z.z} ${z.nome} ${z.da}–${z.a}`))
     .join('; ');
-
-  const R = [];
-  R.push(L(`# Allenamento di ${dataLunga} — ${stato}`, `# Workout on ${dataLunga} — ${stato}`));
-  R.push('');
-  R.push(L(
-    `> Esportato da Always Adaptive Coach il ${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC. Dati dall’orologio via Intervals.icu. "n/a" = dato non disponibile.`,
-    `> Exported from Always Adaptive Coach on ${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC. Data from the watch via Intervals.icu. "n/a" = not available.`
-  ));
-  R.push('');
-
+  const v = (x, suff = '') => (x == null || x === '' ? 'n/a' : `${x}${suff}`);
+  const durata = (sec) => {
+    const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), x = Math.round(sec % 60);
+    return h ? `${h}h ${pad(m)}′ ${pad(x)}″` : `${m}′ ${pad(x)}″`;
+  };
   R.push(L('## Atleta e obiettivo', '## Athlete and goal'));
+  const ob = obiettivoCorrente();
+  R.push(L(`- Obiettivo impostato: **${P(ob.nome)}**, intensità ${P(intensitaScelta().nome).toLowerCase()}.`, `- Goal set: **${P(ob.nome)}**, ${P(intensitaScelta().nome).toLowerCase()} intensity.`));
   const mese = CONFIG.programmaInizio ? Number(CONFIG.programmaInizio.slice(5, 7)) - 1 : null;
   const anno = CONFIG.programmaInizio ? CONFIG.programmaInizio.slice(0, 4) : '';
   // eta' alla data della seduta se c'e' la data di nascita, altrimenti quella del profilo (o predefinita)
@@ -4341,8 +4311,8 @@ function markdownSessione(data, perParere = false) {
     ? L(`${etaSeduta} anni (nato/a il ${dataIt(nascita)})`, `${etaSeduta} (born ${dataIt(nascita)})`)
     : CONFIG.etaImpostata ? L(`${etaSeduta} anni`, `${etaSeduta}`) : L(`${etaSeduta} anni (valore predefinito, non indicato dall'atleta)`, `${etaSeduta} (default value, not entered by the athlete)`);
   R.push(L(
-    `- Età ${etaTxt};${mese != null ? ` ha ripreso a correre a ${MESI_IT[mese]} ${anno} dopo anni di inattività.` : ''}`,
-    `- Age ${etaTxt};${mese != null ? ` started running again in ${MESI_EN[mese]} ${anno} after years of inactivity.` : ''}`
+    `- Età ${etaTxt};${mese != null ? ` segue il piano da ${MESI_IT[mese]} ${anno}.` : ''}`,
+    `- Age ${etaTxt};${mese != null ? ` following the plan since ${MESI_EN[mese]} ${anno}.` : ''}`
   ));
   // Corpo: altezza, peso (il piu' recente fino alla data della seduta) e BMI
   const corpo = corpoEBmi(data);
@@ -4382,6 +4352,63 @@ function markdownSessione(data, perParere = false) {
     ));
     if (o.previsione_tempo) R.push(L(`- Tempo stimato sull’obiettivo (Riegel): ${durata(o.previsione_tempo.tempo_sec)}.`, `- Estimated goal time (Riegel): ${durata(o.previsione_tempo.tempo_sec)}.`));
   }
+  return corpo;
+}
+
+function markdownSessione(data, perParere = false, corsaId = null) {
+  const oggiStr = oggi();
+  const p = costruisciProgramma(oggiStr);
+  const st = costruisciStorico(oggiStr);
+  const seduta = p ? p.calendario.find((x) => x.data === data) : null;
+  const delGiorno = st.corse.filter((c) => c.data === data);
+  const corse = corsaId ? delGiorno.filter((c) => String(c.id) === corsaId) : delGiorno;
+  if (corsaId && !corse.length) return null;
+  const grezze = new Map(
+    db.prepare("SELECT id, ctl, atl FROM attivita WHERE data = ? AND origine = 'intervals'").all(data).map((r) => [r.id, r])
+  );
+  const altre = st.altre.filter((a) => a.data === data);
+  if (!seduta && !corse.length && !altre.length) return null;
+
+  const benessere = new Map(
+    db.prepare('SELECT * FROM benessere WHERE data >= ? AND data <= ?').all(addDays(data, -35), data).map((r) => [r.data, r])
+  );
+  const w = benessere.get(data);
+  const v = (x, suff = '') => (x == null || x === '' ? 'n/a' : `${x}${suff}`);
+  const durata = (sec) => {
+    if (sec == null) return 'n/a';
+    const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), x = Math.round(sec % 60);
+    return h ? `${h}h ${pad(m)}′ ${pad(x)}″` : `${m}′ ${pad(x)}″`;
+  };
+  const passo = (sec) => (sec == null ? 'n/a' : `${fmtPasso(sec)} /km`);
+  const dataLunga = `${giornoSettimana(data)} ${Number(data.slice(8))}/${data.slice(5, 7)}/${data.slice(0, 4)}`;
+  const stato = seduta
+    ? seduta.fatta
+      ? seduta.manuale ? L('fatta (segnata a mano)', 'done (marked manually)') : L('fatta', 'done')
+      : seduta.passata ? L('non fatta', 'missed') : L('in programma', 'planned')
+    : L('fuori piano', 'outside the plan');
+
+  const R = [];
+  R.push(L(`# Allenamento di ${dataLunga} — ${stato}`, `# Workout on ${dataLunga} — ${stato}`));
+  R.push('');
+  R.push(L(
+    `> Esportato da Always Adaptive Coach il ${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC. Dati dall’orologio via Intervals.icu. "n/a" = dato non disponibile.`,
+    `> Exported from Always Adaptive Coach on ${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC. Data from the watch via Intervals.icu. "n/a" = not available.`
+  ));
+  R.push('');
+
+  const quante = corse.length;
+  const escluse = delGiorno.length - quante;
+  R.push((quante === 1
+    ? L('**Questo export riguarda 1 singolo allenamento.**', '**This export covers 1 single workout.**')
+    : quante > 1
+      ? L(`**Questo export riguarda ${quante} allenamenti dello stesso giorno.**`, `**This export covers ${quante} workouts from the same day.**`)
+      : seduta && seduta.manuale
+        ? L('**Questo export riguarda 1 singola sessione, segnata a mano: non ci sono dati registrati.**', '**This export covers 1 single session, marked manually: there is no recorded data.**')
+        : L('**Questo export riguarda 1 giorno senza corse registrate.**', '**This export covers 1 day with no recorded runs.**'))
+    + (escluse ? L(escluse === 1 ? ' Quel giorno c’è un’altra corsa, non inclusa.' : ` Quel giorno ci sono altre ${escluse} corse, non incluse.`, ` There ${escluse === 1 ? 'is 1 other run' : `are ${escluse} other runs`} that day, not included.`) : ''));
+  R.push('');
+
+  const corpo = sezioneAtleta(R, p, data);
   R.push('');
 
   if (seduta) {
@@ -4419,7 +4446,7 @@ function markdownSessione(data, perParere = false) {
       R.push(`| ${L('Passo dei soli tratti di corsa', 'Pace of running segments only')} | ${passo(c.passo_corsa)} (${durata(c.tempo_corsa)}, ${v(c.distanza_corsa && round(c.distanza_corsa, 2), ' km')}) |`);
       R.push(`| ${L('FC media in corsa', 'Average HR while running')} | ${v(c.fc_corsa && Math.round(c.fc_corsa), ' bpm')} |`);
     }
-    R.push(`| ${L('FC media', 'Average HR')} | ${v(c.fc_media && Math.round(c.fc_media), ' bpm')}${c.fc_media ? ` (${pct(c.fc_media)}% ${L('della max stimata', 'of estimated max')}${z ? `, ${z.z} ${z.nome}` : ''})` : ''} |`);
+    R.push(`| ${L('FC media', 'Average HR')} | ${v(c.fc_media && Math.round(c.fc_media), ' bpm')}${c.fc_media ? ` (${pct(c.fc_media)}% ${L('della FC max', 'of max HR')}${z ? `, ${z.z} ${z.nome}` : ''})` : ''} |`);
     R.push(`| ${L('FC massima', 'Max HR')} | ${v(c.fc_max && Math.round(c.fc_max), ' bpm')}${c.fc_max ? ` (${pct(c.fc_max)}%)` : ''} |`);
     R.push(`| ${L('Cadenza', 'Cadence')} | ${v(c.cadenza && Math.round(c.cadenza), L(' passi/min', ' steps/min'))} |`);
     R.push(`| ${L('Dislivello positivo', 'Elevation gain')} | ${v(c.dislivello, ' m')} |`);
@@ -4455,7 +4482,7 @@ function markdownSessione(data, perParere = false) {
       return b == null ? '' : L(` (media 28 gg: ${Math.round(b)})`, ` (28-day avg: ${Math.round(b)})`);
     };
     R.push(`- ${L('FC a riposo', 'Resting HR')}: ${v(w.fc_riposo, ' bpm')}${base('fc_riposo')}`);
-    R.push(`- HRV (SDNN): ${v(w.hrv, ' ms')}${base('hrv')}`);
+    R.push(`- HRV: ${v(w.hrv, ' ms')}${base('hrv')}`);
     R.push(`- ${L('Sonno', 'Sleep')}: ${w.sonno_sec != null ? durata(w.sonno_sec) : 'n/a'}${w.sonno_score != null ? `, ${L('punteggio', 'score')} ${w.sonno_score}` : ''}`);
     R.push(`- ${L('Passi', 'Steps')}: ${v(w.passi)}${w.peso != null ? ` · ${L('Peso', 'Weight')}: ${w.peso} kg` : ''}${w.vo2max != null ? ` · VO2max: ${w.vo2max}` : ''}`);
   } else {
@@ -4488,8 +4515,8 @@ function markdownSessione(data, perParere = false) {
     R.push('');
     R.push(L('Adattamenti del piano più recenti:', 'Most recent plan adaptations:'));
     p.storia.slice(0, 4).forEach((x) => R.push(L(
-      `- ${x.da} → ${x.a} (piano sett. ${x.settimana_piano}): ${x.fatte}/3 sessioni, ${x.motivi.join(', ')} → ${esiti[x.esito]}`,
-      `- ${x.da} → ${x.a} (plan wk ${x.settimana_piano}): ${x.fatte}/3 sessions, ${x.motivi.join(', ')} → ${esiti[x.esito]}`
+      `- ${x.da} → ${x.a} (piano sett. ${x.settimana_piano}): ${x.fatte}/${x.sedute} sessioni, ${x.motivi.join(', ')} → ${esiti[x.esito]}`,
+      `- ${x.da} → ${x.a} (plan wk ${x.settimana_piano}): ${x.fatte}/${x.sedute} sessions, ${x.motivi.join(', ')} → ${esiti[x.esito]}`
     )));
   }
   R.push('');
@@ -4529,6 +4556,119 @@ function markdownSessione(data, perParere = false) {
   }
   R.push('');
   R.push(notaCorpo);
+  return R.join('\n') + '\n';
+}
+
+// Riepilogo per AI di un mese ('AAAA-MM') o di tutto lo storico (mese = null)
+function markdownRiepilogo(mese = null) {
+  const oggiStr = oggi();
+  const p = costruisciProgramma(oggiStr);
+  const st = costruisciStorico(oggiStr);
+  const nelPeriodo = (d) => !mese || d.startsWith(mese);
+  const corse = st.corse.filter((c) => nelPeriodo(c.data)).reverse(); // dalla più vecchia
+  if (!corse.length) return null;
+  const altre = st.altre.filter((a) => nelPeriodo(a.data));
+  const da = mese ? `${mese}-01` : corse[0].data;
+  const ultimoDelMese = mese ? addDays(addDays(`${mese}-28`, 4).slice(0, 7) + '-01', -1) : oggiStr;
+  const a = ultimoDelMese < oggiStr ? ultimoDelMese : oggiStr;
+  const inCorso = Boolean(mese) && ultimoDelMese > oggiStr;
+  const v = (x, suff = '') => (x == null || x === '' ? 'n/a' : `${x}${suff}`);
+  const durata = (sec) => {
+    if (sec == null) return 'n/a';
+    const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60);
+    return h ? `${h}h ${pad(m)}′` : `${m}′`;
+  };
+  const passo = (sec) => (sec == null ? 'n/a' : `${fmtPasso(sec)} /km`);
+  const n = corse.length;
+  const nAll = n === 1 ? L('1 allenamento', '1 workout') : L(`${n} allenamenti`, `${n} workouts`);
+  const periodo = mese
+    ? `${P([MESI_IT[Number(mese.slice(5)) - 1], MESI_EN[Number(mese.slice(5)) - 1]])} ${mese.slice(0, 4)}`
+    : L('tutto lo storico', 'full history');
+
+  const R = [];
+  R.push(L(`# Riepilogo: ${periodo} — ${nAll}`, `# Summary: ${periodo} — ${nAll}`));
+  R.push('');
+  R.push(L(
+    `> Esportato da Always Adaptive Coach il ${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC. Dati dall’orologio via Intervals.icu. "n/a" = dato non disponibile.`,
+    `> Exported from Always Adaptive Coach on ${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC. Data from the watch via Intervals.icu. "n/a" = not available.`
+  ));
+  R.push('');
+  R.push(L(`**Questo export riguarda ${n === 1 ? '1 solo allenamento di corsa' : `${n} allenamenti di corsa`}, dal ${da} al ${a}${inCorso ? ' (mese ancora in corso)' : ''}.**`,
+    `**This export covers ${n === 1 ? 'only 1 running workout' : `${n} running workouts`}, from ${da} to ${a}${inCorso ? ' (month still in progress)' : ''}.**`));
+  R.push('');
+  const corpo = sezioneAtleta(R, p, a);
+  R.push('');
+
+  const km = corse.reduce((t, c) => t + (c.distanza || 0), 0);
+  const sec = corse.reduce((t, c) => t + (c.tempo || 0), 0);
+  const conFc = corse.filter((c) => c.fc_media && c.tempo);
+  const secFc = conFc.reduce((t, c) => t + c.tempo, 0);
+  R.push(L('## Totali del periodo', '## Period totals'));
+  R.push(`- ${L('Allenamenti di corsa', 'Running workouts')}: ${n}`);
+  R.push(`- ${L('Distanza', 'Distance')}: ${round(km, 1)} km · ${L('tempo', 'time')}: ${durata(sec)} · ${L('passo medio', 'average pace')}: ${passo(km > 0 ? sec / km : null)}`);
+  R.push(`- ${L('FC media (pesata sul tempo)', 'Average HR (time-weighted)')}: ${v(secFc ? Math.round(conFc.reduce((t, c) => t + c.fc_media * c.tempo, 0) / secFc) : null, ' bpm')}`);
+  R.push(`- ${L('Corsa più lunga', 'Longest run')}: ${round(Math.max(...corse.map((c) => c.distanza || 0)), 1)} km`);
+  const zone = corse.filter((c) => c.tempo_zone);
+  if (zone.length) {
+    const somma = [zone.reduce((t, c) => t + c.tempo_zone.sotto.sec, 0), ...[0, 1, 2, 3, 4].map((k) => zone.reduce((t, c) => t + c.tempo_zone.zone[k].sec, 0))];
+    const tot = somma.reduce((t, x) => t + x, 0) || 1;
+    R.push(`- ${L(`Tempo nelle zone FC (${zone.length} di ${n} corse con dati)`, `Time in HR zones (${zone.length} of ${n} runs with data)`)}: ` +
+      somma.map((x, k) => `${k ? `Z${k}` : '< Z1'} ${Math.round(x / 60)}′ (${Math.round((x / tot) * 100)}%)`).join(', '));
+  }
+  const sedute = p ? p.calendario.filter((s) => nelPeriodo(s.data) && s.data >= da && (s.data < oggiStr || (s.data === oggiStr && s.fatta))) : [];
+  if (sedute.length) R.push(`- ${L('Sessioni del piano fatte', 'Planned sessions done')}: ${sedute.filter((s) => s.fatta).length}/${sedute.length}`);
+  if (altre.length) R.push(`- ${L('Altre attività (non di corsa)', 'Other (non-running) activities')}: ${altre.length}, ${durata(altre.reduce((t, x) => t + (x.durata || 0), 0))}`);
+  R.push('');
+
+  R.push(L(n === 1 ? '## L’allenamento' : `## I ${n} allenamenti`, n === 1 ? '## The workout' : `## The ${n} workouts`));
+  R.push(L('| Data | Sessione del piano | Km | Tempo | Passo | FC media | FC max | Zona | Cadenza | Deriva | Carico | Sforzo |',
+    '| Date | Planned session | Km | Time | Pace | Avg HR | Max HR | Zone | Cadence | Decoupling | Load | Effort |'));
+  R.push('|---|---|---|---|---|---|---|---|---|---|---|---|');
+  const intero = (x) => v(x == null ? null : Math.round(x));
+  corse.forEach((c) => {
+    const s = p && p.calendario.find((x) => x.data === c.data);
+    const prevista = s ? `${s.titolo.replace(/^(Sett\.|Wk) \d+ · /, '')} ${s.durata_min}′${s.adattata ? L(' (alleggerita)', ' (lightened)') : ''}` : L('fuori piano', 'unplanned');
+    R.push(`| ${c.data} | ${prevista} | ${v(c.distanza)} | ${durata(c.tempo)} | ${passo(c.passo_medio)} | ${intero(c.fc_media)} | ${intero(c.fc_max)} | ${v(c.zona)} | ${intero(c.cadenza)} | ${v(c.decoupling, '%')} | ${intero(c.carico)} | ${v(c.rpe, '/10')} |`);
+  });
+  R.push('');
+
+  const salute = db.prepare('SELECT * FROM benessere WHERE data >= ? AND data <= ? ORDER BY data').all(da, a);
+  const righe = [];
+  const voce = (campo, nome, unita, fmt = (x) => round(x, 1)) => {
+    const vals = salute.filter((r) => r[campo] != null && (campo !== 'sonno_sec' || sonnoValido(r[campo]))).map((r) => r[campo]);
+    if (!vals.length) return;
+    righe.push(`- ${nome}: ${L('media', 'average')} ${fmt(media(vals))}${unita}, ${L('primo', 'first')} ${fmt(vals[0])}${unita}, ${L('ultimo', 'last')} ${fmt(vals[vals.length - 1])}${unita} (${vals.length} ${L(vals.length === 1 ? 'giorno' : 'giorni', vals.length === 1 ? 'day' : 'days')})`);
+  };
+  voce('fc_riposo', L('FC a riposo', 'Resting HR'), ' bpm');
+  voce('hrv', 'HRV', ' ms');
+  voce('sonno_sec', L('Sonno per notte', 'Sleep per night'), '', durata);
+  voce('peso', L('Peso', 'Weight'), ' kg');
+  voce('grasso', L('Massa grassa', 'Body fat'), '%');
+  voce('vo2max', 'VO2max', '');
+  R.push(L('## Salute e recupero nel periodo', '## Health and recovery in the period'));
+  R.push(...(righe.length ? righe : [L('- Nessun dato di salute nel periodo.', '- No health data in the period.')]));
+  R.push('');
+
+  const settimane = p ? p.storia.filter((x) => x.a >= da && x.da <= a).slice().reverse() : [];
+  if (settimane.length) {
+    const esiti = { avanti: L('avanti', 'forward'), ripeti: L('ripetuta', 'repeated'), indietro: L('indietro', 'back') };
+    R.push(L('## Come si è adattato il piano', '## How the plan adapted'));
+    settimane.forEach((x) => R.push(L(`- ${x.da} → ${x.a} (piano sett. ${x.settimana_piano}): ${x.fatte}/${x.sedute} sessioni, ${x.motivi.join(', ')} → ${esiti[x.esito]}`,
+      `- ${x.da} → ${x.a} (plan wk ${x.settimana_piano}): ${x.fatte}/${x.sedute} sessions, ${x.motivi.join(', ')} → ${esiti[x.esito]}`)));
+    R.push('');
+  }
+
+  const goal = P(obiettivoCorrente().nome);
+  R.push(L('## Cosa vorrei da te', '## What I would like from you'));
+  R.push(L(`Sei un allenatore di corsa esperto. Analizza ${n === 1 ? 'questo allenamento' : `questi ${n} allenamenti nel loro insieme`} basandoti solo sui dati qui sopra (se un dato manca, non inventarlo) e commenta i valori:`,
+    `You are an experienced running coach. Analyse ${n === 1 ? 'this workout' : `these ${n} workouts as a whole`} based only on the data above (if something is missing, do not invent it) and comment on the values:`));
+  R.push(L(n === 1 ? '1. Come sono i valori (FC, passo, zone, cadenza, deriva, carico)?' : '1. Come stanno cambiando i valori (FC, passo, zone, cadenza, deriva, carico)?',
+    n === 1 ? '1. How do the values look (HR, pace, zones, cadence, decoupling, load)?' : '1. How are the values changing (HR, pace, zones, cadence, decoupling, load)?'));
+  R.push(L('2. Ci sono segnali di fatica, sovraccarico o rischio infortunio, anche guardando salute e recupero?', '2. Are there signs of fatigue, overload or injury risk, also from health and recovery?'));
+  R.push(L(`3. Sono in linea con il mio obiettivo (${goal})? Cosa migliorare per primo?`, `3. Am I on track for my goal (${goal})? What should I improve first?`));
+  R.push(L('4. Dammi 1-3 consigli pratici, con i numeri che li motivano. La salute viene prima della prestazione; niente diagnosi mediche.', '4. Give me 1-3 practical tips, with the numbers behind them. Health comes before performance; no medical diagnoses.'));
+  R.push('');
+  R.push(L(`Nel valutare i valori tieni conto di età${corpo.altezza_cm || corpo.peso_kg != null ? ' e dati del corpo' : ''} riportati sopra.`, `When judging the values take into account the age${corpo.altezza_cm || corpo.peso_kg != null ? ' and body data' : ''} listed above.`));
   return R.join('\n') + '\n';
 }
 
@@ -4749,13 +4889,30 @@ function creaApp() {
     const data = req.params.data;
     if (!/^\d{4}-\d{2}-\d{2}$/.test(data)) return res.status(400).json({ errore: L('Data non valida', 'Invalid date') });
     try {
-      const md = markdownSessione(data, req.query.per === 'parere');
+      const corsa = typeof req.query.corsa === 'string' && /^[\w-]{1,40}$/.test(req.query.corsa) ? req.query.corsa : null;
+      if (req.query.corsa !== undefined && !corsa) return res.status(400).json({ errore: L('Corsa non valida', 'Invalid run') });
+      const md = markdownSessione(data, req.query.per === 'parere', corsa);
       if (!md) return res.status(404).json({ errore: L('Nessuna sessione o attività in questa data', 'No session or activity on this date') });
       res.set('Content-Type', 'text/markdown; charset=utf-8');
       res.set('Cache-Control', 'no-store');
       res.send(md);
     } catch (e) {
       console.error('[api] markdown:', e);
+      res.status(500).json({ errore: L('Errore nella generazione del testo', 'Error generating the text') });
+    }
+  });
+
+  app.get('/api/riepilogo/markdown', (req, res) => {
+    const mese = req.query.mese === undefined ? null : String(req.query.mese);
+    if (mese !== null && !/^\d{4}-(0[1-9]|1[0-2])$/.test(mese)) return res.status(400).json({ errore: L('Mese non valido', 'Invalid month') });
+    try {
+      const md = markdownRiepilogo(mese);
+      if (!md) return res.status(404).json({ errore: L('Nessun allenamento in questo periodo', 'No workouts in this period') });
+      res.set('Content-Type', 'text/markdown; charset=utf-8');
+      res.set('Cache-Control', 'no-store');
+      res.send(md);
+    } catch (e) {
+      console.error('[api] riepilogo:', e);
       res.status(500).json({ errore: L('Errore nella generazione del testo', 'Error generating the text') });
     }
   });
@@ -5022,7 +5179,7 @@ module.exports = {
   valutaStato,
   pianificaAllenamenti,
   // motore del piano (test in backend/test)
-  addDays, apriDbUtente, segnaliRecupero, riduci, sceltaSedute, valutaCarico,
+  addDays, apriDbUtente, segnaliRecupero, riduci, sceltaSedute, valutaCarico, markdownSessione, markdownRiepilogo,
   db,
   CONFIG,
   account,

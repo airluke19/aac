@@ -233,3 +233,30 @@ test('carico: corsa molto più lunga del mese prima e limite per il prossimo lun
   assert.equal(c.salto.km, 8);
   assert.equal(c.limite_lungo_km, 8.8);
 });
+
+// ---- Copia per AI ------------------------------------------------------------
+
+test('copia per AI: dichiara quanti allenamenti contiene e l’obiettivo', () => {
+  const a = atleta({ obiettivo: '10k' });
+  [-40, 1, 3].forEach((d) => a.corsa(g(d)));
+  a.esegui(() => {
+    const mese = m.markdownRiepilogo('2026-03');
+    assert.match(mese, /riguarda 2 allenamenti di corsa/);
+    assert.match(mese, /Obiettivo impostato: \*\*10 km/);
+    assert.match(m.markdownRiepilogo(), /riguarda 3 allenamenti di corsa/);
+    assert.match(m.markdownRiepilogo('2026-01'), /riguarda 1 solo allenamento di corsa/);
+    assert.equal(m.markdownRiepilogo('2025-01'), null);
+    assert.match(m.markdownSessione(g(1)), /riguarda 1 singolo allenamento/);
+  });
+});
+
+test('copia per AI: di due corse nello stesso giorno si può copiare anche una sola', () => {
+  const a = atleta();
+  a.corsa(g(1));
+  a.corsa(g(1));
+  a.esegui(() => {
+    assert.match(m.markdownSessione(g(1)), /riguarda 2 allenamenti dello stesso giorno/);
+    assert.match(m.markdownSessione(g(1), false, 'c0'), /1 singolo allenamento.*Quel giorno c’è un’altra corsa, non inclusa/);
+    assert.equal(m.markdownSessione(g(1), false, 'altro'), null);
+  });
+});

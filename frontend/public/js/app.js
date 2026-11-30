@@ -285,9 +285,9 @@
     '</section>';
   }
 
-  async function copiaPerAI(data, btn) {
+  async function copiaPerAI(url, btn, cosa) {
     try {
-      const res = await fetch(conLang('/api/sessione/' + data + '/markdown'), { credentials: 'same-origin', cache: 'no-store' });
+      const res = await fetch(conLang(url), { credentials: 'same-origin', cache: 'no-store' });
       if (!res.ok) { const e = await res.json().catch(() => ({})); throw new Error(e.errore || T('Errore ', 'Error ') + res.status); }
       const md = await res.text();
       try {
@@ -299,7 +299,7 @@
         document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove();
       }
       if (btn) { const t = btn.innerHTML; btn.innerHTML = btn.classList.contains('az') ? ICO.spunta + '<span>' + T('Copiato', 'Copied') + '</span>' : T('✓ Copiato', '✓ Copied'); setTimeout(() => { btn.innerHTML = t; }, 1800); }
-      toast(T('Copiato in Markdown: incollalo in Claude o in un’altra AI', 'Copied as Markdown: paste it into Claude or another AI'), 'ok');
+      toast(T('Copiato (' + cosa + '): incollalo in Claude o in un’altra AI', 'Copied (' + cosa + '): paste it into Claude or another AI'), 'ok');
     } catch (e) { toast(e.message, 'err'); }
   }
 
@@ -338,7 +338,19 @@
 
   document.addEventListener('click', (e) => {
     const copia = e.target.closest('[data-copia]');
-    if (copia) { copiaPerAI(copia.dataset.copia, copia); return; }
+    if (copia) {
+      // data-copia = giorno (tutte le sue corse) o, con data-copia-corsa, una sola corsa
+      const id = copia.dataset.copiaCorsa;
+      copiaPerAI('/api/sessione/' + copia.dataset.copia + '/markdown' + (id ? '?corsa=' + encodeURIComponent(id) : ''), copia,
+        id || corseDelGiorno(copia.dataset.copia).length < 2 ? T('1 allenamento', '1 workout') : T(corseDelGiorno(copia.dataset.copia).length + ' allenamenti', corseDelGiorno(copia.dataset.copia).length + ' workouts'));
+      return;
+    }
+    const per = e.target.closest('[data-copia-periodo]');
+    if (per) {
+      const mese = per.dataset.copiaPeriodo, n = Number(per.dataset.n);
+      copiaPerAI('/api/riepilogo/markdown' + (mese === 'tutti' ? '' : '?mese=' + encodeURIComponent(mese)), per, n === 1 ? T('1 allenamento', '1 workout') : T(n + ' allenamenti', n + ' workouts'));
+      return;
+    }
     const segna = e.target.closest('[data-segna]');
     if (segna) { segnaFatta(segna.dataset.segna); return; }
     const np = e.target.closest('[data-nonposso]');
@@ -638,7 +650,7 @@
       kv(T('Esporta', 'Export'), T('.ics per il tuo calendario', '.ics for your calendar')) +
       kv(T('Segna come fatta', 'Mark as done'), T('per le sessioni senza orologio', 'for sessions without a watch')) +
       kv(T('Condividi', 'Share'), T('immagine di una sessione fatta, per post o storie', 'image of a completed session, for posts or stories')) +
-      kv(T('Copia per AI', 'Copy for AI'), T('i dati di una sessione fatta, con età, altezza, peso e BMI se presenti', 'data of a completed session, with age, height, weight and BMI when available'));
+      kv(T('Copia per AI', 'Copy for AI'), T('dati e obiettivo, pronti da incollare in un’AI per un parere: di una corsa (calendario o dettaglio), di un mese o di tutto lo storico (tab Corse)', 'data and goal, ready to paste into an AI for feedback: one run (calendar or run detail), a month or your whole history (Runs tab)'));
 
     const alimentazione = '<p>' + T('Prima di ogni sessione, in Oggi, trovi cosa mangiare e quanto bere. Sono regole fisse prese dalle linee guida scientifiche, adattate a durata e tipo della sessione, orario, peso e temperatura prevista:', 'Before each session, in Today, you find what to eat and how much to drink. They are fixed rules from scientific guidelines, adapted to the session’s length and type, time of day, weight and forecast temperature:') + '</p>' +
       kv(T('Sessione breve e facile', 'Short, easy session'), T('sotto i 60′ non serve niente di speciale: pasto normale o, al mattino, anche a digiuno se ti trovi bene', 'under 60′ nothing special is needed: a normal meal or, in the morning, even fasted if it suits you')) +
@@ -1485,30 +1497,6 @@
       c.parziali.map((x, k) => '<div class="split"><span>km ' + (k + 1) + '</span><i style="width:' + Math.round(40 + 60 * (max === min ? 1 : (max - x) / (max - min))) + '%"></i><b>' + fmtPasso(x) + '</b></div>').join('') + '</div>';
   }
 
-  function dettaglioCorsa(c, st) {
-    const z = st.zone.find((x) => x.z === c.zona);
-    const m = (l, v, n) => '<div class="met"><span>' + l + '</span><b>' + v + '</b>' + (n ? '<small>' + n + '</small>' : '') + '</div>';
-    return '<div class="det">' +
-      '<div class="mets">' +
-        m(T('Distanza', 'Distance'), fmt1(c.distanza) + ' km') +
-        m(T('Tempo', 'Time'), fmtDurata(c.tempo)) +
-        m(T('Passo medio', 'Avg pace'), fmtPasso(c.passo_medio) + ' /km', c.passo_corsa ? T('camminata compresa', 'walking included') : '') +
-        (c.passo_corsa ? m(T('Passo di corsa', 'Running pace'), fmtPasso(c.passo_corsa) + ' /km', fmtDurata(c.tempo_corsa) + T(' di corsa', ' running')) : '') +
-        (c.fc_corsa ? m(T('FC in corsa', 'HR while running'), fmt0(c.fc_corsa) + ' bpm') : '') +
-        m(T('FC media', 'Avg HR'), c.fc_media ? fmt0(c.fc_media) + ' bpm' : '–', z ? z.z + ' · ' + z.nome : '') +
-        m(T('FC max', 'Max HR'), c.fc_max ? fmt0(c.fc_max) + ' bpm' : '–', c.fc_max ? Math.round(c.fc_max / st.fc_max_stimata * 100) + T('% della FC max', '% of max HR') : '') +
-        m(T('Cadenza', 'Cadence'), c.cadenza ? fmt0(c.cadenza) + T(' ppm', ' spm') : '–') +
-        m(T('Dislivello', 'Elevation'), c.dislivello != null ? fmt0(c.dislivello) + ' m' : '–') +
-        m(T('Efficienza', 'Efficiency'), c.efficiency_factor ? fmt0(c.efficiency_factor * 1000) : '–', T('più alta = meglio', 'higher = better')) +
-        m(T('Deriva cardiaca', 'Decoupling'), c.decoupling != null ? fmt1(c.decoupling) + '%' : '–', T('sotto 5% = ottimo', 'below 5% = great')) +
-        m(T('Carico', 'Load'), c.carico != null ? fmt0(c.carico) : '–', 'training load') +
-        m(T('Calorie', 'Calories'), c.calorie ? fmt0(c.calorie) + ' kcal' : '–') +
-        m(T('Forma (TSB)', 'Form (TSB)'), fmtSigned(c.tsb)) +
-      '</div>' + zoneBar(c) + parziali(c) +
-      '<div class="azioni"><button type="button" class="btn-mini primary" data-copia="' + c.data + '">' + ICO.copy + 'Copia per AI</button></div>' +
-    '</div>';
-  }
-
   function renderStorico(st) {
     if (!st) return '';
     const corse = st.corse.map((c) => ({ ...c, _tipo: 'corsa' }));
@@ -1536,7 +1524,7 @@
     for (const k of Array.from(new Set(lista.map((x) => x.data.slice(0, 7))))) {
       const cm = lista.filter((y) => y.data.startsWith(k));
       righe += '<div class="rl-mese"><b>' + esc(nomeMese(k)) + '</b><span>' + cm.length + T(cm.length === 1 ? ' corsa' : ' corse', cm.length === 1 ? ' run' : ' runs') +
-        ' · ' + fmt1(cm.reduce((t, y) => t + (y.distanza || 0), 0)) + ' km</span></div>' +
+        ' · ' + fmt1(cm.reduce((t, y) => t + (y.distanza || 0), 0)) + ' km</span>' + copiaPeriodo(k, corse.filter((y) => y.data.startsWith(k)).length, T('Copia mese per AI', 'Copy month for AI')) + '</div>' +
         '<div class="rl-grp">' + cm.map(riga).join('') + '</div>';
     }
 
@@ -1553,12 +1541,16 @@
           SCARPE.map((x) => '<option value="' + x.id + '"' + (filtroScarpa === String(x.id) ? ' selected' : '') + '>👟 ' + esc(x.nome) + '</option>').join('') +
           '<option value="nessuna"' + (filtroScarpa === 'nessuna' ? ' selected' : '') + '>' + T('Senza scarpa', 'No shoe') + '</option></select>' : '') +
         '</div></div>' +
+        (corse.length ? '<div class="rl-tutto">' + copiaPeriodo('tutti', corse.length, T('Copia tutto per AI · ' + corse.length + (corse.length === 1 ? ' corsa' : ' corse'), 'Copy all for AI · ' + corse.length + (corse.length === 1 ? ' run' : ' runs'))) + '</div>' : '') +
         (righe
           ? '<div class="rl">' + righe + '</div>'
           : '<div class="empty">' + T('Nessun allenamento registrato', 'No workouts recorded') + (filtroMese !== 'tutti' ? T(' in questo mese', ' this month') : T(' ancora', ' yet')) + T('.<br>Le corse del tuo orologio compariranno qui con passo, frequenza, zona, cadenza e dislivello.', '.<br>Runs from your watch will appear here with pace, heart rate, zone, cadence and elevation.') + '</div>') +
       '</section>';
     return { stats, elenco };
   }
+
+  // Copia per AI di un mese o di tutto lo storico (comprende sempre tutte le corse, anche con il filtro scarpe)
+  const copiaPeriodo = (mese, n, testo) => '<button type="button" class="btn-mini" data-copia-periodo="' + esc(mese) + '" data-n="' + n + '">' + ICO.copy + esc(testo) + '</button>';
 
   // Riepilogo in cima alla scheda Corse
   function riepilogoCorse(st) {
@@ -3148,6 +3140,7 @@
         '</select></label>' : (ME && !ME.demo ? '<button type="button" class="dd-scarpa-add" data-apri-account="1">👟 ' + T('Aggiungi le tue scarpe', 'Add your shoes') + '</button>' : '')) +
         '<div class="dd-kpi">' + kpi.map(([l, v, un]) => '<div><b>' + v + (un ? '<small>' + un + '</small>' : '') + '</b><span>' + l + '</span></div>').join('') + '</div>' +
         (puoCondividere() ? '<button type="button" class="dd-share" data-condividi="' + esc(c.id) + '">' + ICO.share + '<span>' + T('Condividi la corsa', 'Share this run') + '</span></button>' : '') +
+        '<button type="button" class="btn-mini dd-copia" data-copia="' + esc(c.data) + '" data-copia-corsa="' + esc(c.id) + '">' + ICO.copy + T('Copia per AI', 'Copy for AI') + '</button>' +
       '</div></section>' +
       parereCoach(a.parere) +
       '<div class="dd-groups">' +
