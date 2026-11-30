@@ -15,6 +15,12 @@ ENV NODE_ENV=production \
     TZ=Europe/Rome
 WORKDIR /app
 
+# Patch di sicurezza di Debian uscite dopo l'immagine base. AGGIORNA_PACCHETTI cambia a ogni build della CI,
+# cosi' questo passaggio non resta in cache (come nel frontend).
+ARG AGGIORNA_PACCHETTI=locale
+RUN echo "pacchetti: $AGGIORNA_PACCHETTI" && apt-get update && apt-get upgrade -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/*
+
 # Come nel backend: a runtime basta node, niente npm/npx/corepack/yarn
 RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
            /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \

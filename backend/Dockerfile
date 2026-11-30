@@ -22,6 +22,12 @@ ENV NODE_ENV=production \
     DB_PATH=/data/corse.db
 WORKDIR /app
 
+# Patch di sicurezza di Debian uscite dopo l'immagine base. AGGIORNA_PACCHETTI cambia a ogni build della CI,
+# cosi' questo passaggio non resta in cache (come nel frontend).
+ARG AGGIORNA_PACCHETTI=locale
+RUN echo "pacchetti: $AGGIORNA_PACCHETTI" && apt-get update && apt-get upgrade -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/*
+
 # npm, npx, corepack e yarn servono solo nella build: a runtime basta node.
 # Toglierli riduce la superficie d'attacco (le loro dipendenze hanno CVE segnalate da Trivy).
 RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
