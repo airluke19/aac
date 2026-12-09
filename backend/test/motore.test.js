@@ -175,6 +175,39 @@ test('settimana: 3 giorni di recupero incompleto → si ripete', () => {
   assert.equal(storia[0].esito, 'ripeti');
 });
 
+// ---- Data della gara stimata ---------------------------------------------------
+
+function quattroSettimane(ultimaFc) {
+  const a = atleta({ settimanaIniziale: 3 });
+  for (let w = 0; w < 4; w++) [1, 3, 5].forEach((d) => a.corsa(g(w * 7 + d), { fc: w === 3 ? ultimaFc : 125 }));
+  return { a, p: a.programma(g(28)) };
+}
+
+test('data stimata: una sola settimana ripetuta sposta la gara di poche settimane, non di mesi', () => {
+  const { p } = quattroSettimane(160);
+  assert.equal(p.storia[0].esito, 'ripeti');
+  const sett = m.diffDays(p.obiettivo.data_stimata, p.obiettivo.data_gara) / 7;
+  assert.ok(sett >= 0 && sett <= 3, `slitta di ${sett} settimane`);
+});
+
+test('data stimata: se cambia di una settimana il diario scrive vecchia data, nuova e motivo', () => {
+  const { a, p } = quattroSettimane(160);
+  const voci = a.esegui(() => m.vociDiario({ programma: p, oggi: g(28) }));
+  const v = voci.find((x) => x.tipo === 'obiettivo');
+  if (m.diffDays(p.obiettivo.data_stimata, p.obiettivo.data_gara) >= 7) {
+    assert.ok(v, 'manca la voce del diario');
+    assert.match(v.testo, /Motivo: settimana 4 ripetuta/);
+    assert.equal(v.stima, p.obiettivo.data_stimata);
+  } else assert.equal(v, undefined);
+});
+
+test('data stimata: tre settimane buone e nessuna voce', () => {
+  const a = atleta({ settimanaIniziale: 3 });
+  for (let w = 0; w < 3; w++) [1, 3, 5].forEach((d) => a.corsa(g(w * 7 + d)));
+  const p = a.programma(g(21));
+  assert.equal(a.esegui(() => m.vociDiario({ programma: p, oggi: g(21) })).filter((x) => x.tipo === 'obiettivo').length, 0);
+});
+
 // ---- Giorni delle sessioni ---------------------------------------------------
 
 const dura = (s) => ['lungo', 'qualita', 'gara'].includes(s.tipo);

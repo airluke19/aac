@@ -2926,7 +2926,37 @@
     const ultimo = ultimiDati && ultimiDati.diario_ultimo;
     b.querySelector('.diario-dot').hidden = !ultimo || ultimo <= leggiVisto();
   }
-  const ICO_DIARIO = { settimana: 'cal', alleggerita: 'wave', intensita: 'dati', frequenza: 'cal', zone: 'heart', carico: 'flame', notifica: 'campana', corsa: 'spunta' };
+  const ICO_DIARIO = { settimana: 'cal', alleggerita: 'wave', intensita: 'dati', frequenza: 'cal', zone: 'heart', carico: 'flame', notifica: 'campana', corsa: 'spunta', obiettivo: 'cal', spostata: 'nonposso' };
+  // gruppi della timeline: chi legge cerca "cosa è cambiato nel piano", non una lista unica
+  const GRUPPO_DIARIO = { settimana: 'piano', obiettivo: 'piano', intensita: 'piano', frequenza: 'piano', spostata: 'piano', alleggerita: 'salute', carico: 'salute', zone: 'salute', corsa: 'corse', notifica: 'notifiche' };
+  const NOME_GRUPPO = () => ({ tutto: T('Tutto', 'All'), piano: T('Piano', 'Plan'), salute: T('Salute', 'Health'), corse: T('Corse', 'Runs'), notifiche: T('Notifiche', 'Alerts') });
+  function giornoTimeline(g) {
+    const iso = (d) => d.toLocaleDateString('en-CA');
+    const oggi = new Date(), ieri = new Date(Date.now() - 864e5);
+    if (g === iso(oggi)) return T('Oggi', 'Today');
+    if (g === iso(ieri)) return T('Ieri', 'Yesterday');
+    return fmtDataLunga(g).replace(/^./, (x) => x.toUpperCase());
+  }
+  function vocePerTimeline(v, visto) {
+    const ora = /T\d\d:\d\d/.test(v.quando) && !/T21:00:00$/.test(v.quando) ? new Date(v.quando).toLocaleTimeString(LOC, { hour: '2-digit', minute: '2-digit' }) : '';
+    const testo = v.testo || '';
+    const lungo = testo.length > 120;
+    const testa = '<b>' + esc(v.titolo) + '</b>' + (ora ? '<small>' + ora + '</small>' : '');
+    const corpo = !testo ? '<div class="dr-t">' + testa + '</div>'
+      : lungo ? '<details class="dr-t"><summary>' + testa + '<span class="dr-anteprima">' + esc(testo) + '</span></summary><p>' + esc(testo) + '</p></details>'
+      : '<div class="dr-t">' + testa + '<p>' + esc(testo) + '</p></div>';
+    return '<li class="dr-voce t-' + esc(v.tipo) + (v.quando > visto ? ' nuova' : '') + '"><span class="dr-ico">' + (ICO[ICO_DIARIO[v.tipo]] || ICO.info) + '</span>' + corpo + '</li>';
+  }
+  function listaTimeline(voci, filtro, visto) {
+    let giorno = null, html = '';
+    for (const v of voci) {
+      if (filtro !== 'tutto' && (GRUPPO_DIARIO[v.tipo] || 'piano') !== filtro) continue;
+      const g = v.quando.slice(0, 10);
+      if (g !== giorno) { giorno = g; html += '<li class="dr-giorno"><span>' + esc(giornoTimeline(g)) + '</span></li>'; }
+      html += vocePerTimeline(v, visto);
+    }
+    return html || '<li class="dr-vuoto">' + T('Niente in questa categoria.', 'Nothing in this category.') + '</li>';
+  }
   async function apriDiario() {
     mostraSheet(T('Cosa ha fatto il coach', 'What the coach did'), '<div class="skeleton" style="height:300px"></div>');
     let voci = [];
@@ -2934,16 +2964,22 @@
     const visto = leggiVisto();
     let html = '<p class="dr-intro">' + T('Ogni volta che il coach cambia qualcosa, o ti scrive, lo trovi qui con il motivo.', 'Every time the coach changes something, or messages you, you find it here with the reason.') + '</p>';
     if (!voci.length) html += '<div class="card empty">' + T('Ancora nessun intervento: arriveranno con le prime settimane di allenamento.', 'No interventions yet: they will come with your first weeks of training.') + '</div>';
-    let giorno = null;
-    html += '<ol class="dr-lista">';
-    for (const v of voci) {
-      const g = v.quando.slice(0, 10);
-      if (g !== giorno) { giorno = g; html += '<li class="dr-giorno">' + esc(fmtDataLunga(g)).replace(/^./, (x) => x.toUpperCase()) + '</li>'; }
-      const ora = /T\d\d:\d\d/.test(v.quando) && !/T21:00:00$/.test(v.quando) ? new Date(v.quando).toLocaleTimeString(LOC, { hour: '2-digit', minute: '2-digit' }) : '';
-      html += '<li class="dr-voce t-' + esc(v.tipo) + (v.quando > visto ? ' nuova' : '') + '"><span class="dr-ico">' + (ICO[ICO_DIARIO[v.tipo]] || ICO.info) + '</span><div><b>' + esc(v.titolo) + '</b>' + (ora ? '<small>' + ora + '</small>' : '') + (v.testo ? '<p>' + esc(v.testo) + '</p>' : '') + '</div></li>';
+    else {
+      const conta = { tutto: voci.length };
+      for (const v of voci) { const k = GRUPPO_DIARIO[v.tipo] || 'piano'; conta[k] = (conta[k] || 0) + 1; }
+      const nomi = NOME_GRUPPO();
+      html += '<div class="dr-filtri" role="group" aria-label="' + T('Filtra per tipo', 'Filter by type') + '">' +
+        Object.keys(nomi).filter((k) => conta[k]).map((k) => '<button type="button" class="dr-chip' + (k === 'tutto' ? ' on' : '') + '" data-dr-filtro="' + k + '" aria-pressed="' + (k === 'tutto') + '">' + esc(nomi[k]) + '<i>' + conta[k] + '</i></button>').join('') + '</div>';
+      html += '<ol class="dr-lista" id="dr-lista">' + listaTimeline(voci, 'tutto', visto) + '</ol>';
     }
-    html += '</ol>';
     mostraSheet(T('Cosa ha fatto il coach', 'What the coach did'), html);
+    const lista = $('#dr-lista');
+    if (lista) $('#sheet-body').querySelector('.dr-filtri').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-dr-filtro]');
+      if (!b) return;
+      e.currentTarget.querySelectorAll('.dr-chip').forEach((c) => { const on = c === b; c.classList.toggle('on', on); c.setAttribute('aria-pressed', String(on)); });
+      lista.innerHTML = listaTimeline(voci, b.dataset.drFiltro, visto);
+    });
     if (voci[0]) { try { localStorage.setItem('coach-diario-visto', voci[0].quando); } catch (_) { /* solo comodità */ } }
     aggiornaPallinoDiario();
   }

@@ -231,7 +231,7 @@ function apriDbUtente(file) {
     CREATE TABLE IF NOT EXISTS diario (
       id     INTEGER PRIMARY KEY AUTOINCREMENT,
       quando TEXT NOT NULL,          -- ISO
-      tipo   TEXT NOT NULL,          -- settimana | alleggerita | intensita | frequenza | zone | carico | notifica
+      tipo   TEXT NOT NULL,          -- settimana | alleggerita | intensita | frequenza | zone | carico | obiettivo | notifica
       chiave TEXT NOT NULL UNIQUE,   -- evita i doppioni
       titolo TEXT NOT NULL,
       testo  TEXT
@@ -390,6 +390,23 @@ function vociDiario(cd) {
   if (im) add(`${im.data}T21:00:00`, 'intensita', `intensita:${im.data}`, L('Intensità ritoccata', 'Intensity adjusted'), im.motivo);
   const fm = p.frequenza && p.frequenza.ultima_modifica;
   if (fm) add(`${fm.data}T21:00:00`, 'frequenza', `frequenza:${fm.data}`, L('Sessioni a settimana', 'Sessions per week'), fm.motivo);
+  // data della gara stimata: se cambia di almeno una settimana, una voce con vecchia e nuova data e il motivo
+  const ds = p.obiettivo && p.obiettivo.data_stimata;
+  if (ds) {
+    const prec = getMeta('data_stimata_nota') || p.obiettivo.data_gara;
+    const delta = Math.round(diffDays(ds, prec) / 7);
+    if (delta !== 0) {
+      const perse = (p.storia || []).filter((w) => w.esito !== 'avanti').slice(-3);
+      const motivo = perse.length
+        ? perse.map((w) => L(`settimana ${w.numero} ${w.esito === 'indietro' ? 'con un passo indietro' : 'ripetuta'} (${w.motivi.join(', ')})`, `week ${w.numero} ${w.esito === 'indietro' ? 'with a step back' : 'repeated'} (${w.motivi.join(', ')})`)).join('; ')
+        : L('ritmo del piano e frequenza delle sessioni', 'plan pace and sessions per week');
+      const n = Math.abs(delta);
+      add(ora, 'obiettivo', `obiettivo:${ds}`, delta > 0 ? L('Data della gara spostata più avanti', 'Race date moved later') : L('Data della gara anticipata', 'Race date moved earlier'),
+        L(`${p.obiettivo.nome}: prima data possibile da ${gm(prec)} a ${gm(ds)} (${delta > 0 ? '+' : '−'}${n} ${n === 1 ? 'settimana' : 'settimane'}). Motivo: ${motivo}. Il piano resta lo stesso: si sposta solo il traguardo, per arrivarci sano.`,
+          `${p.obiettivo.nome}: earliest date from ${gm(prec)} to ${gm(ds)} (${delta > 0 ? '+' : '−'}${n} ${n === 1 ? 'week' : 'weeks'}). Reason: ${motivo}. The plan stays the same: only the finish line moves, so you get there healthy.`));
+      voci[voci.length - 1].stima = ds;
+    }
+  }
   const c = p.carico;
   if (c && c.livello !== 'ok') add(ora, 'carico', `carico:${cd.oggi}:${c.livello}`, c.livello === 'alto' ? L('Carico troppo alto', 'Load too high') : L('Carico in crescita rapida', 'Load rising fast'), c.segnali.join('; '));
   // zone: quando cambiano (prima volta: confronto con il vecchio calcolo in % della FC max)
@@ -443,7 +460,13 @@ function registraDiario(cd) {
   const esiste = db.prepare('SELECT 1 FROM diario WHERE chiave = ?');
   const nuove = voci.filter((v) => !esiste.get(v.chiave));
   const zona = voci.find((v) => v.firma);
-  if (!nuove.length) { if (zona) setMeta('zone_firma', zona.firma); return []; }
+  const stima = voci.find((v) => v.stima);
+  // senza voce la data stimata di riferimento si fissa la prima volta; con la voce si aggiorna quando e' scritta
+  const fissaStima = () => {
+    if (stima) setMeta('data_stimata_nota', stima.stima);
+    else if (!getMeta('data_stimata_nota') && cd.programma && cd.programma.obiettivo) setMeta('data_stimata_nota', cd.programma.obiettivo.data_stimata);
+  };
+  if (!nuove.length) { if (zona) setMeta('zone_firma', zona.firma); fissaStima(); return []; }
   // stesse voci nell'altra lingua (stessa chiave)
   const qui = LINGUA, altra = LINGUA === 'en' ? 'it' : 'en';
   let tradotte = new Map();
@@ -458,6 +481,7 @@ function registraDiario(cd) {
       if (ins.run(v.quando, v.tipo, v.chiave, it.titolo, it.testo, en.titolo, en.testo).changes) scritte.push({ quando: v.quando, tipo: v.tipo, titolo: it.titolo, testo: it.testo, titolo_en: en.titolo, testo_en: en.testo });
     }
     if (zona) setMeta('zone_firma', zona.firma);
+    fissaStima();
   })();
   return scritte;
 }
@@ -3072,7 +3096,10 @@ function costruisciProgramma(oggiStr) {
   // Stima dai dati: velocita' reale di avanzamento nel piano (dopo almeno 3 settimane)
   const netto = storia.filter((s) => s.esito === 'avanti').length - storia.filter((s) => s.esito === 'indietro').length;
   const ritmoAvanzamento = storia.length >= 3 ? Math.max(0.25, Math.min(1, netto / storia.length)) : 1;
-  const settimaneStimate = Math.ceil((ultimo - step) / ritmoAvanzamento);
+  // la stima del futuro non estrapola 3-4 settimane su tutto il piano: il ritmo osservato pesa quanto le settimane viste,
+  // il resto e' un ritmo pieno (K settimane a favore), cosi' una sola settimana ripetuta costa poche settimane, non mesi
+  const ritmoStima = storia.length >= 3 ? Math.max(0.25, Math.min(1, (netto + 8) / (storia.length + 8))) : 1;
+  const settimaneStimate = Math.ceil((ultimo - step) / ritmoStima);
   const offGara = ((diffDays(calendario.find((c) => c.tipo === 'gara').data, inizio) % 7) + 7) % 7;
   // con meno di 3 settimane di storia vale la proiezione del calendario (che tiene conto dei giorni obbligatori)
   const dataStimata = storia.length >= 3 ? addDays(inizio, (settCorrente + settimaneStimate) * 7 + offGara) : calendario.find((c) => c.tipo === 'gara').data;
@@ -5179,7 +5206,7 @@ module.exports = {
   valutaStato,
   pianificaAllenamenti,
   // motore del piano (test in backend/test)
-  addDays, apriDbUtente, segnaliRecupero, riduci, sceltaSedute, valutaCarico, markdownSessione, markdownRiepilogo,
+  vociDiario, registraDiario, diffDays, addDays, apriDbUtente, segnaliRecupero, riduci, sceltaSedute, valutaCarico, markdownSessione, markdownRiepilogo,
   db,
   CONFIG,
   account,
