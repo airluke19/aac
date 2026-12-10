@@ -293,7 +293,7 @@ button.mini:active { transform: scale(0.985); }
 .met small { font-size: 0.7rem; color: var(--muted); }
 .det-sub { font-size: 0.72rem; color: var(--muted); margin: 14px 0 6px; font-weight: 600; }
 .timeline.zone { height: 14px; }
-@media (max-width: 520px) { .top { gap: 8px; } .top .icon-btn { width: 36px; height: 36px; } .hide-sm { display: none; } .top .badge { display: none; } .brand h1 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .run-head, .run-row { grid-template-columns: 1.5fr 1fr 1fr 1.1fr; } }
+@media (max-width: 520px) { .top { gap: 8px; } .top .icon-btn { width: 40px; height: 40px; } .hide-sm { display: none; } .top .badge { display: none; } .brand h1 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .run-head, .run-row { grid-template-columns: 1.5fr 1fr 1fr 1.1fr; } }
 @media (min-width: 760px) { .goal-stats { grid-template-columns: repeat(4, 1fr); } .fasi { grid-template-columns: repeat(4, 1fr); } .mets { grid-template-columns: repeat(4, 1fr); } .goal { padding: 24px; } }
 
 /* ---------- Passo ---------- */
@@ -609,8 +609,9 @@ h1, h2, h3, .hero-stats b, .goal-stats b, .tile .v, .pv-big b, .pv-sum b { font-
 .brand h1 span { color: var(--text); }
 
 /* barra superiore traslucida */
-header { background: color-mix(in srgb, var(--bg) 72%, transparent); backdrop-filter: saturate(1.8) blur(20px); -webkit-backdrop-filter: saturate(1.8) blur(20px); border-bottom: 0.5px solid var(--line-strong); }
-.icon-btn { border: 0; background: var(--fill); border-radius: 50%; color: var(--accent); }
+header { background: color-mix(in srgb, var(--bg) 94%, transparent); backdrop-filter: saturate(1.4) blur(10px); -webkit-backdrop-filter: saturate(1.4) blur(10px); border-bottom: 0.5px solid var(--line-strong); }
+.icon-btn { border: 1px solid var(--line-strong); background: var(--surface-2); border-radius: 50%; color: var(--accent); position: relative; }
+.top .icon-btn::after { content: ""; position: absolute; inset: -4px; border-radius: 50%; } /* area di tocco più larga del cerchio */
 .icon-btn:hover { background: var(--surface-3); }
 .lang-btn { font-size: 0.8rem; font-weight: 600; letter-spacing: 0; }
 .btn-sync { border: 0; border-radius: 12px; background: var(--accent); color: var(--accent-ink); font-weight: 600; font-size: 0.95rem; }
