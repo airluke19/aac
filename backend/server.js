@@ -796,7 +796,11 @@ function testoNotifica(u, tipo, lingua) {
         const prox = p.prossime.find((x) => x.data > oggiStr);
         const kmTxt = String(round(r7.km, 1)).replace('.', LINGUA === 'en' ? '.' : ',');
         const corse = r7.n === 1 ? L('1 corsa', '1 run') : L(`${r7.n} corse`, `${r7.n} runs`);
-        const piano = L(`piano: ${st.fatte} ${st.fatte === 1 ? 'sessione' : 'sessioni'} su ${st.sedute}`, `plan: ${st.fatte} of ${st.sedute} sessions`);
+        // stessa finestra delle corse (ultimi 7 giorni): la settimana del piano non parte di lunedì e darebbe numeri diversi
+        const da7 = addDays(oggiStr, -6);
+        const sess7 = (p.calendario || []).filter((c) => c.data >= da7 && c.data <= oggiStr);
+        const fatte7 = sess7.filter((c) => c.fatta).length;
+        const piano = L(`piano: ${fatte7} ${fatte7 === 1 ? 'sessione' : 'sessioni'} su ${sess7.length}`, `plan: ${fatte7} of ${sess7.length} sessions`);
         return {
           title: L('La tua settimana', 'Your week'),
           body: L(`${corse} e ${kmTxt} km negli ultimi 7 giorni · ${piano}.`, `${corse} and ${kmTxt} km in the last 7 days · ${piano}.`) +
